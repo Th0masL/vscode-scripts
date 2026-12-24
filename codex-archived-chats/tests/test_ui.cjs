@@ -5,14 +5,15 @@ const path = require("node:path");
 const hooks = [];
 let i, fail = true;
 const restored = [];
+const updatedAt = 1700000000;
 const manager = {
     async sendRequest(method, options) {
         assert.equal(method, "thread/list");
         assert.equal(options.archived, true);
         if (!options.cursor) return {
-            data: [{id: "a", name: "First", preview: "SECRET"}], nextCursor: "more"
+            data: [{id: "a", name: "First", updatedAt, preview: "SECRET"}], nextCursor: "more"
         };
-        return {data: [{id: "b", name: null, preview: "SECRET"}]};
+        return {data: [{id: "b", name: null, preview: "SECRET", updatedAt}, {id: "c", name: "Missing"}]};
     },
     async unarchiveConversation(id) {
         if (fail) throw Error("offline");
@@ -64,8 +65,26 @@ async function main() {
         walk(tree);
         return buttons;
     }
-    await render().get("Archived chats").onClick();
-    await render().get("Load more").onClick();
+    const now = Date.now;
+    let elapsed = 300;
+    Date.now = () => (updatedAt + elapsed) * 1000;
+    try {
+        const time = title => render().get("Restore " + title).children[1];
+        await render().get("Archived chats").onClick();
+        assert.equal(time("First").props.children, "5m");
+        assert.equal(time("First").props.title, "Last modified " + new Date(updatedAt * 1000).toLocaleString());
+        elapsed = 7200;
+        await render().get("Load more").onClick();
+        assert.equal(time("First").props.children, "5m");
+        assert.equal(time("Untitled chat · b").props.children, "5m");
+        assert.equal(time("Missing"), null);
+        render().get("Close").onClick();
+        await render().get("Archived chats").onClick();
+        assert.equal(time("First").props.children, "2h");
+        await render().get("Load more").onClick();
+    } finally {
+        Date.now = now;
+    }
     assert(render().has("Restore Untitled chat · b"));
     await render().get("Restore First").onClick();
     assert(render().has("Restore First"));

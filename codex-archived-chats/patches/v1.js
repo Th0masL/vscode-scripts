@@ -4,6 +4,7 @@ function CodexArchivedChats() {
     const scope = n("fo2r").g(n("OWtl").u);
     const dialog = useRef(null);
     const pending = useRef(false);
+    const [openedAt, setOpenedAt] = useState(0);
     const [rows, setRows] = useState([]);
     const [cursor, setCursor] = useState(null);
     const [busy, setBusy] = useState(false);
@@ -36,6 +37,7 @@ function CodexArchivedChats() {
             if (after && after === page.nextCursor) throw Error("Repeated cursor");
             const items = page.data.map(thread => ({
                 id: thread.id,
+                updatedAt: thread.updatedAt,
                 title: thread.name?.trim() || "Untitled chat · " + thread.id.slice(-8)
             }));
             setRows(previous => {
@@ -46,6 +48,21 @@ function CodexArchivedChats() {
             setCursor(page.nextCursor ?? null);
             setRetry(false);
         }, "Could not load archived chats.");
+    }
+
+    function lastModified(seconds) {
+        if (!Number.isFinite(seconds) || seconds <= 0) return null;
+        const date = new Date(seconds * 1000);
+        if (!Number.isFinite(date.getTime())) return null;
+        const age = (openedAt - date.getTime()) / 1000;
+        const units = [[365 * 86400, "y"], [30 * 86400, "mo"], [86400, "d"], [3600, "h"], [60, "m"]];
+        const unit = units.find(([size]) => age >= size);
+        const label = unit ? Math.floor(age / unit[0]) + unit[1] : "now";
+        return jsx("time", {
+            dateTime: date.toISOString(), title: "Last modified " + date.toLocaleString(),
+            style: {opacity: 0.7, whiteSpace: "nowrap", fontSize: "0.9em"},
+            children: label
+        });
     }
 
     function restore(id) {
@@ -65,6 +82,7 @@ function CodexArchivedChats() {
             "aria-haspopup": "dialog", disabled: busy, className: button,
             style: {padding: 4, color: "inherit"},
             onClick: () => {
+                setOpenedAt(Date.now());
                 dialog.current.showModal();
                 setRows([]);
                 setCursor(null);
@@ -98,12 +116,15 @@ function CodexArchivedChats() {
                 jsx("div", {role: "status", children: busy ? "Working…" :
                     message || (!rows.length && !cursor ? "No archived chats." : "")}),
                 jsx("div", {style: {maxHeight: "54vh", overflowY: "auto"},
-                    children: rows.map(row => jsx("button", {
+                    children: rows.map(row => jsxs("button", {
                         type: "button", className: button, disabled: busy,
-                        style: {display: "block", width: "100%", textAlign: "left",
+                        style: {display: "flex", alignItems: "center", gap: 12, width: "100%", textAlign: "left",
                             overflowWrap: "anywhere", paddingBlock: 7},
                         "aria-label": "Restore " + row.title, title: "Restore chat",
-                        onClick: () => restore(row.id), children: row.title
+                        onClick: () => restore(row.id), children: [
+                            jsx("span", {style: {flex: 1, minWidth: 0}, children: row.title}),
+                            lastModified(row.updatedAt)
+                        ]
                     }, row.id))}),
                 (cursor || retry) && !busy && jsx("button", {
                     type: "button", className: button, onClick: () => load(cursor),
