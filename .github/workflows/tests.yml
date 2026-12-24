@@ -1,0 +1,39 @@
+name: Tests
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Test chat limit
+        working-directory: codex-chat-limit
+        run: python3 -m unittest discover -s tests -v
+      - name: Test archive patcher
+        working-directory: codex-archived-chats
+        run: python3 -m unittest discover -s tests -v
+      - name: Test archive interface
+        run: node codex-archived-chats/tests/test_ui.cjs
+      - name: Test message timestamps
+        working-directory: codex-message-timestamps
+        run: python3 -m unittest discover -s tests -v
+      - name: Test local time formatting
+        run: node codex-message-timestamps/tests/test_format.cjs

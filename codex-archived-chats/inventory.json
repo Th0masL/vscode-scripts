@@ -1,0 +1,7 @@
+{
+  "extension": "openai.chatgpt",
+  "versions": {
+    "26.1218.42203": "v1",
+    "26.1218.51550": "v1"
+  }
+}

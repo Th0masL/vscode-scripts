@@ -1,0 +1,21 @@
+# Local environments and editor settings
+.DS_Store
+.vscode/
+.venv/
+.env
+.env.*
+!.env.example
+
+# Python and test output
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+node_modules/
+
+# Local extension artifacts
+*.log
+*.vsix
+*.codex-chats.bak
+*.codex-archived-chats.bak
+*.codex-timestamps.bak
