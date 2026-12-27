@@ -3,11 +3,35 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const hooks = [];
-let i, fail = true;
+let i, fail = true, search, status, effects, release;
+const waitForSearch = () => new Promise(resolve => setTimeout(resolve, 250));
+function useEffect(callback, deps) {
+    const index = i++;
+    const old = hooks[index];
+    if (old && deps.every((value, j) => value === old.deps[j])) return;
+    effects.push(() => {
+        old?.cleanup?.();
+        hooks[index] = {deps, cleanup: callback()};
+    });
+}
+const dialog = {open: false, showModal() {this.open = true;}, close() {this.open = false;}};
 const restored = [];
 const updatedAt = 1700000000;
 const manager = {
     async sendRequest(method, options) {
+        if (method === "thread/search") {
+            assert.equal(options.archived, true);
+            const hit = id => ({thread: {id}, snippet: "SECRET"});
+            if (options.searchTerm === "slow") {
+                await new Promise(resolve => {release = resolve;});
+                return {data: [hit("a")]};
+            }
+            if (options.searchTerm === "first" && fail) throw Error("offline");
+            if (options.searchTerm !== "body") return {data: []};
+            if (!options.cursor) return {data: [hit("outside")], nextCursor: "second"};
+            assert.equal(options.cursor, "second");
+            return {data: [hit("c"), hit("c")]};
+        }
         assert.equal(method, "thread/list");
         assert.equal(options.archived, true);
         if (!options.cursor) return {
@@ -30,7 +54,7 @@ function useState(value) {
 }
 const modules = {
     Kkz8: {jsx, jsxs: jsx, Fragment: "fragment"},
-    PsLZ: {useState, useRef: value => useState({current: value})[0]},
+    PsLZ: {useEffect, useState, useRef: value => useState({current: value})[0]},
     fo2r: {g: () => ({})}, OWtl: {}, Dgwo: {V: (_, host) => {assert.equal(host, "local"); return manager;}},
     kfGJ: {f: "local"}, xS3h: {nV: "cloud", uL: id => id}, ay73: {_: () => false}
 };
@@ -52,17 +76,24 @@ async function main() {
     }
     function render() {
         i = 0;
+        effects = [];
         const buttons = new Map();
         function walk(node) {
             if (Array.isArray(node)) return node.forEach(walk);
             if (!node?.props) return;
-            if (node.type === "dialog") node.props.ref.current = {showModal() {}, close() {}};
+            if (node.type === "dialog") node.props.ref.current = dialog;
+            if (node.type === "input") {
+                search = node.props;
+                search.ref.current = {focus() {}};
+            }
+            if (node.props.role === "status") status = node.props.children;
             if (node.type === "button") buttons.set(node.props["aria-label"] || node.props.children, node.props);
             walk(node.props.children);
         }
         const tree = component();
         assert(!JSON.stringify(tree).includes("SECRET"));
         walk(tree);
+        effects.forEach(run => run());
         return buttons;
     }
     const now = Date.now;
@@ -85,7 +116,46 @@ async function main() {
     } finally {
         Date.now = now;
     }
-    assert(render().has("Restore Untitled chat · b"));
+    await render().get("Archived chats").onClick();
+    function type(value) {
+        search.onChange({target: {value}});
+        return render();
+    }
+    assert(!type("  IsSiN ").has("Restore First"));
+    await new Promise(resolve => setImmediate(resolve));
+    assert(render().has("Restore Missing"));
+    assert(!render().has("Restore Untitled chat · b"));
+    assert(!type("secret").has("Restore First"));
+    await waitForSearch();
+    render();
+    assert.equal(status, "No matching chats.");
+    type("slow");
+    await waitForSearch();
+    type(" BoDy ");
+    await waitForSearch();
+    assert(render().has("Restore Missing"));
+    release();
+    await new Promise(resolve => setImmediate(resolve));
+    assert(render().has("Restore Missing"));
+    assert(!render().has("Restore First"));
+    assert(!render().has("Restore Untitled chat · b"));
+    assert(type("").has("Restore Untitled chat · b"));
+    type("first");
+    await waitForSearch();
+    assert(render().has("Retry message search"));
+    assert(render().has("Restore First"));
+    fail = false;
+    render().get("Retry message search").onClick();
+    render();
+    await waitForSearch();
+    assert(!render().has("Retry message search"));
+    fail = true;
+    render().get("Close").onClick();
+    await render().get("Archived chats").onClick();
+    render();
+    assert.equal(search.value, "");
+    assert(type("FIRST").has("Restore First"));
+    await new Promise(resolve => setImmediate(resolve));
     await render().get("Restore First").onClick();
     assert(render().has("Restore First"));
     fail = false;
@@ -93,6 +163,6 @@ async function main() {
     await Promise.all([click(), click()]);
     assert.deepEqual(restored, ["a"]);
     assert(!render().has("Restore First"));
-    console.log("Archive button, pagination, titles, failed restore and single-click restore passed.");
+    console.log("Archive title and message search, pagination, titles, failed restore and single-click restore passed.");
 }
 main().catch(error => {console.error(error); process.exitCode = 1;});
