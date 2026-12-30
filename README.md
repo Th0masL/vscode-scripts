@@ -52,7 +52,7 @@ python3 codex-message-timestamps/patch.py --restore
 
 ## Compatibility
 
-All three tools have been checked against macOS extension files for Codex `26.1218.42203` and `26.1218.51550`. Tests cover Ubuntu directory layouts and simulate the archive interface. They do not verify a live Ubuntu installation or a real chat restore.
+All three tools have been checked against macOS extension files for Codex `26.1218.42203`, `26.1218.51550`, and `26.1218.102019`. Tests cover Ubuntu directory layouts and simulate the archive interface. Live VS Code behavior on macOS and Ubuntu, including restoring a real chat, remains unverified for `26.1218.102019`.
 
 For an unlisted release, each tool warns and proceeds only when exactly one patch matches its target files. A recognized version with unexpected code stops. If a check fails, see [troubleshooting](#troubleshooting).
 
